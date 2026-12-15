@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업 대상 발굴 자동화</title>
+<meta name="claude:search" content="공공데이터와 자사 거래 실적을 결합해 B2B 영업 대상 리스트를 매주 자동으로 뽑는 5단계 Python 자동화 사례를 소개하는 페이지. 데이터 출처, 단계별 흐름도, 판정 규칙과 순위 기준, 가상 예시 결과표, 생성형 AI를 활용해 만든 과정과 운영 원칙을 담았다. 짙은 남색 바탕의 사례 소개서 형태.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--bg:light-dark(#ffffff,#071a2e);--ink:light-dark(#0f1c2c,#e8f1fa);--mute:light-dark(#4d5d70,#a9bccf);--line:light-dark(#d9e2ec,#1f3a57);--card:light-dark(#f3f7fb,#0d2440)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 "Hanken Grotesk","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1,h2,h3{line-height:1.12;margin:0;font-weight:700}
+h1{font-size:clamp(32px,5vw,52px);font-weight:300;letter-spacing:-.01em}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:18px;margin:28px 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.hero{background:var(--sea);color:#fff}
+.hero .lead{font-size:clamp(17px,1.6vw,19px);color:#d6e8f7;margin:18px 0 8px;max-width:62ch}
+.note{font-size:13.5px;color:#9fb8cf}
+.nav{display:flex;gap:18px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--line);font-size:14.5px;background:var(--bg)}
+.nav a{flex:none;text-decoration:none;color:var(--mute)}.nav a:hover{color:var(--ink)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+/* flow */
+.flow{margin-top:36px;display:grid;gap:10px}
+.fhead,.frow{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1.5fr) 28px minmax(0,.9fr);align-items:center}
+.fhead{font-size:13px;color:#9fb8cf}
+.box{border:1px solid #2c5278;border-radius:10px;padding:12px 14px;background:#0e3053;min-height:64px}
+.box b{display:block;font-size:15.5px;font-weight:600}
+.box span{font-size:13.5px;color:#b8d2e8}
+.box.empty{border:0;background:none;color:#7f9bb6;font-size:13.5px;display:flex;align-items:center}
+.box.step b{color:var(--sky)}
+.box.out{display:flex;align-items:center;justify-content:center;text-align:center;font-size:14.5px}
+.box.goal{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:700}
+.ar{color:#5f86ad;text-align:center;font-size:18px}
+.down{min-height:0;line-height:1;margin:-4px 0}
+@media(max-width:640px){.fhead{display:none}.frow{grid-template-columns:1fr;gap:6px;padding-bottom:10px;border-bottom:1px dashed #234a70}.ar{display:none}.box.empty{display:none}.box.out{justify-content:flex-start;min-height:0;text-align:left}}
+/* lists & tables */
+.prob{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px;margin-top:18px}
+.prob div{border-top:2px solid var(--sea);padding-top:12px}
+:root[data-theme=dark] .prob div{border-color:var(--sky)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .prob div{border-color:var(--sky)}}
+.prob b{display:block;font-size:17px;margin-bottom:4px}
+.prob p{color:var(--mute);font-size:15.5px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:8px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13.5px}
+.grade{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.g1{background:var(--pink);color:#fff}.g2{background:var(--sea);color:#fff}.g3{background:var(--sky);color:var(--sea)}.gc{background:light-dark(#fff1c2,#4a3b07);color:light-dark(#6b5200,#ffe08a)}.gx{background:var(--line);color:var(--mute)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:10px}
+.rule{background:var(--card);border-radius:12px;padding:16px 18px}
+.rule b{display:block;margin-bottom:6px}
+.rule p{font-size:15px;color:var(--mute);margin:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:10px}
+.split div{padding:16px 18px}
+.split div+div{border-left:1px solid var(--line)}
+.split h4{margin:0 0 8px;font-size:15px}
+.split ul{margin:0;padding-left:18px;font-size:15px}
+.split li{margin:4px 0}
+@media(max-width:560px){.split{grid-template-columns:1fr}.split div+div{border-left:0;border-top:1px solid var(--line)}}
+.fix{list-style:none;padding:0;margin:10px 0 0}
+.fix li{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:8px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.fix li span:nth-child(2){color:var(--pink);text-align:center}
+.fix li span:first-child{color:var(--mute)}
+@media(max-width:560px){.fix li{grid-template-columns:1fr}.fix li span:nth-child(2){display:none}}
+.dark{background:var(--sea);color:#fff}
+.dark p,.dark li{color:#d6e8f7}
+.dark ol{padding-left:20px;margin:8px 0 0}.dark ol li{margin:6px 0}
+.big{font-size:clamp(28px,3.4vw,40px);font-weight:300;color:var(--sky);line-height:1.1;display:block;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:22px;margin:18px 0 8px}
+.stats p{font-size:15px;color:#c3d9ec}
+footer{font-size:13.5px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero band">
+<div class="in">
+<h1>공공데이터로 영업 대상 발굴을 자동화한 방법</h1>
+<p class="lead">정부 공개 데이터와 자사 거래 실적을 결합해, 매주 "지금 찾아가야 할 영업 대상(TA, Target Account)" 리스트를 자동으로 뽑는 체계를 Python으로 만들었습니다. 영업지원 담당자가 생성형 AI와 대화하며 기획부터 코드, 오류 수정까지 직접 진행했습니다.</p>
+<p class="note">회사가 드러나지 않도록 회사명과 내부 수치는 뺐고, 사업자 예시는 모두 가상 데이터입니다.</p>
+
+<div class="flow" aria-label="데이터 출처와 5단계 자동화 흐름">
+<div class="fhead"><span>데이터</span><span></span><span>자동화 단계</span><span></span><span>결과물</span></div>
+<div id="flow"></div>
+</div>
+</div>
+</header>
+
+<nav class="nav" aria-label="섹션">
+<a href="#problem">배경</a><a href="#steps">단계별 자동화</a><a href="#rules">판정 규칙·순위</a><a href="#sample">예시 결과</a><a href="#ai">AI 활용</a><a href="#effect">효과·원칙</a>
+</nav>
+
+<section class="band" id="problem">
+<div class="in">
+<h2>사업자는 많은데, 택배를 보내는 곳은 따로 찾아야 했습니다</h2>
+<p>택배·물류 B2B 영업은 "어느 사업자가 실제로 물건을 보내는가"를 찾는 데서 시작합니다.</p>
+<div class="prob">
+<div><b>너무 많고 섞여 있음</b><p>공정거래위원회 통신판매사업자 공개자료에는 전국 약 160만 곳이 있지만, 예약 앱·미용실·여행사처럼 택배와 무관한 곳이 섞여 있습니다.</p></div>
+<div><b>거래 이력과 따로 놂</b><p>이미 거래 중인 고객, 거래하다 끊긴 고객, 한 번도 거래한 적 없는 사업자가 구분되어 있지 않습니다.</p></div>
+<div><b>매주 바뀌는데 손으로 거름</b><p>엑셀을 내려받아 손으로 거르는 방식이라 시간이 오래 걸리고 기준이 사람마다 달랐습니다.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="steps" style="padding-top:0">
+<div class="in">
+<h2>다섯 개 스크립트가 사람이 하던 일을 나눠 맡습니다</h2>
+<p>매주 1 → 5단계를 차례로 실행하며, 각 단계는 앞 단계가 남긴 엑셀 파일을 이어받습니다.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>단계</th><th>자동화한 일</th><th>쓰는 데이터</th><th>전에는</th></tr></thead>
+<tbody id="steptb"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="rules" style="background:var(--card)">
+<div class="in two">
+<div>
+<h2>판정 규칙은 세 갈래</h2>
+<div class="rules" style="grid-template-columns:1fr">
+<div class="rule" style="background:var(--bg)"><b>비발송 → 제외</b><p>예약·앱 판매처, 서비스업 상호(호텔·학원·미용 등), 비실물 품목(여행·공연·상품권), 숙박·미용·여행업 인허가 보유</p></div>
+<div class="rule" style="background:var(--bg)"><b>애매함 → 확인 필요</b><p>서비스업이지만 쇼핑몰을 운영하거나, 일반음식점 인허가가 있어 밀키트·반찬 택배 가능성이 있는 곳</p></div>
+<div class="rule" style="background:var(--bg)"><b>발송 근거 → 우선 순위</b><p>식품제조·즉석판매·건강기능식품 인허가, 국민연금상 제조·도소매 업종, 일정 인원 이상 직원</p></div>
+</div>
+</div>
+<div>
+<h2>최종 순위</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>순위</th><th>기준</th><th>영업 방식</th></tr></thead>
+<tbody>
+<tr><td><span class="grade g1">1순위 재유치</span></td><td>예전에 거래했으나 올해 실적 없음, 정상영업 중</td><td>서비스 경험이 있어 재접촉 우선</td></tr>
+<tr><td><span class="grade g2">2순위 신규 우선</span></td><td>미거래 + 발송 근거 하나 이상</td><td>실체 확인 후 신규 유치</td></tr>
+<tr><td><span class="grade g3">3순위 신규</span></td><td>미거래 + 비발송 근거 없음</td><td>지역별 선제 접근</td></tr>
+<tr><td><span class="grade gc">확인 필요</span></td><td>발송 여부가 애매함</td><td>방문 시 확인</td></tr>
+<tr><td><span class="grade gx">제외</span></td><td>비발송 근거 있음</td><td>영업 대상에서 뺌</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="sample">
+<div class="in">
+<h2>결과는 지사별 시트로, 줄마다 판정 사유가 붙어 나옵니다</h2>
+<p>1순위부터 정렬되고, 왜 그 순위가 됐는지 바로 읽을 수 있습니다. 아래는 형식을 보여주기 위한 가상 데이터입니다.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>담당 조직</th><th>지사</th><th>매칭 수준</th><th>최종 순위</th><th>판정 사유</th><th>상호</th><th>주소</th><th>작년 실적</th></tr></thead>
+<tbody id="sampletb"></tbody>
+</table>
+</div>
+<p class="note" style="color:var(--mute);margin-top:12px">대표자명·전화번호·이메일 같은 개인정보 칸은 결과에서 기본으로 빠집니다. '매칭 수준'은 주소가 배송 권역표와 얼마나 정확히 맞았는지를 보여줘, 지사가 다시 확인할 곳을 바로 알 수 있습니다.</p>
+</div>
+</section>
+
+<section class="band" id="ai" style="padding-top:0">
+<div class="in">
+<h2>기준은 사람이, 코드와 오류 수정은 AI가</h2>
+<div class="split">
+<div><h4>담당자가 한 일</h4><ul>
+<li>어떤 사업자를 먼저 찾아갈지 순위 기준 정의</li>
+<li>자사 데이터 위치와 형식 알려주기 (열 이름 위주)</li>
+<li>PC에서 실행하고 오류 화면 공유</li>
+<li>결과를 열어 현장 감각으로 검수</li></ul></div>
+<div><h4>AI가 한 일</h4><ul>
+<li>기준에 맞는 공공데이터 찾기 (인허가·국민연금 업종 등)</li>
+<li>Python 스크립트 작성, 가상 데이터로 미리 시험</li>
+<li>오류 원인 분석과 수정</li>
+<li>엑셀 서식·요약 시트·보고자료 초안</li></ul></div>
+</div>
+
+<h3>만드는 중에 만난 문제와 해결</h3>
+<ul class="fix" id="fix"></ul>
+
+<h3>해보며 알게 된 점</h3>
+<div class="rules">
+<div class="rule"><b>단계를 쪼갠다</b><p>한 번에 다 만들지 않고 단계마다 결과 파일을 남겨야 검수와 수정이 쉽습니다.</p></div>
+<div class="rule"><b>민감한 데이터는 PC 안에서</b><p>실적 데이터는 PC 안에서만 처리하고, AI에는 열 이름·오류 화면처럼 구조 정보 위주로 공유했습니다.</p></div>
+<div class="rule"><b>판정 기준은 사람이 정한다</b><p>AI는 기준을 코드로 옮기고 빠진 경우를 짚는 데 강했습니다.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band dark" id="effect">
+<div class="in">
+<h2>손으로는 못 하던 160만 곳 분류를 매주 같은 기준으로</h2>
+<div class="stats">
+<div><span class="big">시간 절감</span><p>내려받기·대조·정리에 주당 수십 시간 걸리던 일이 스크립트 실행과 검수로 줄었습니다 (내부 추정).</p></div>
+<div><span class="big">같은 기준</span><p>누가 돌려도 같은 판정 사유가 남아 현장에서 "왜 이 업체인지" 바로 설명됩니다.</p></div>
+<div><span class="big">지사까지 배정</span><p>주소 기준으로 담당 지사까지 나뉘어, 리스트를 받은 날 바로 영업을 시작합니다.</p></div>
+</div>
+<p style="color:#9fb8cf;font-size:15px">한계: 공개자료의 주소·업종이 실제와 다를 수 있고, 3PL 창고에서 출고하는 사업자처럼 자료로는 알 수 없는 경우가 있어 현장 확인을 함께 합니다.</p>
+
+<div class="two" style="margin-top:34px">
+<div>
+<h3 style="color:#fff">개인정보·보안 원칙</h3>
+<ol>
+<li>정부가 공개한 자료만 쓰고, 크롤링은 하지 않습니다.</li>
+<li>대표자 연락처 등 개인정보 칸은 결과에서 빼고, 단체 문자 같은 광고 발송에는 쓰지 않습니다.</li>
+<li>결과는 방문 영업의 참고 자료로만 쓰고, 자사 실적 데이터는 내부 PC 안에서만 처리합니다.</li>
+<li>운영 전 사내 법무 검토를 받습니다.</li>
+</ol>
+</div>
+<div>
+<h3 style="color:#fff">다른 업무에 적용하기</h3>
+<p>공개 사업자 자료 + 인허가·국민연금 같은 보조 자료 + 자사 거래 이력, 이 틀은 사업자를 고객으로 두는 다른 B2B 영업에도 그대로 쓸 수 있습니다. 식품 원료 공급, 포장재·사무용품, 장비 렌탈처럼 업종과 규모로 대상을 고르는 영업이라면 판정 규칙만 바꿔 적용할 수 있습니다.</p>
+</div>
+</div>
+</div>
+</section>
+
+<footer class="band" style="padding-block:24px">
+<div class="in">공개자료 출처: <a href="https://www.ftc.go.kr">공정거래위원회</a> 통신판매사업자 공개자료, <a href="https://www.data.go.kr">공공데이터포털</a> (행정안전부 인허가 API, 국민연금 가입 사업장 내역)</div>
+</footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const flow=[
+ ['공정위 통신판매사업자','공개자료 · 매주 갱신','1 수집','자동 다운로드 · 칸 밀림 보정 · 변동 표시','시도별 사업자 파일'],
+ ['자사 거래 실적','PC 안에서만 처리','2 실적 대조','현재 거래 · 과거 거래 · 미거래 구분','거래 구분 칸'],
+ ['인허가 API · 국민연금','공공데이터포털','3 발송 판정','비발송 제외 · 규모 판정 · 순위 부여','1·2·3순위 등급'],
+ ['','앞 단계 결과만 사용','4 정리 · 요약','판정 사유 기재 · 한눈에 요약','한눈에 요약 시트'],
+ ['자사 배송 권역표','도로명 주소 단위','5 권역 배정','주소 매칭 → 담당 조직 · 지사 · 점소','지사별 TA 리스트']];
+document.getElementById('flow').innerHTML=flow.map((r,i)=>`<div class="frow">${r[0]?`<div class="box"><b>${esc(r[0])}</b><span>${esc(r[1])}</span></div><div class="ar">→</div>`:`<div class="box empty">${esc(r[1])}</div><div class="ar"></div>`}<div class="box step"><b>${esc(r[2])}</b><span>${esc(r[3])}</span></div><div class="ar">→</div><div class="box out${i==4?' goal':''}">${esc(r[4])}</div></div>`).join('<div class="frow down"><span></span><span></span><div class="ar">↓</div><span></span><span></span></div>');
+const steps=[
+ ['1 수집','전국 사업자 자료를 시도별로 자동 다운로드, 칸 밀림 보정, 정상영업만 남기고 지난주 대비 신규·폐업 표시','공정위 통신판매사업자 공개자료','시도별 파일을 하나씩 내려받아 합침'],
+ ['2 실적 대조','사업자등록번호로 자사 연도별 거래 실적을 붙이고 현재 거래 / 과거 거래 / 미거래로 구분','자사 거래 실적 파일 (PC 안에서만 처리)','거래처 목록과 눈으로 대조'],
+ ['3 발송 판정','택배를 보내는 사업자인지 판정하고 규모를 붙여 최종 순위를 매김','행정안전부 인허가 API, 국민연금 가입 사업장, 자체 규칙','상호를 보고 감으로 거름'],
+ ['4 정리·요약','사업자마다 판정 사유를 자동으로 적고, 전체 현황을 한 장으로 요약','1~3단계 결과','보고용 표를 따로 만듦'],
+ ['5 권역 배정','주소를 배송 권역표와 맞춰 담당 조직·지사·점소별로 리스트를 나눔','자사 배송 권역표 (도로명 주소 단위)','지역별로 수기 분류']];
+document.getElementById('steptb').innerHTML=steps.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td style="color:var(--mute)">${esc(r[3])}</td></tr>`).join('');
+const G={'1순위 재유치':'g1','2순위 신규 우선':'g2','3순위 신규':'g3','확인 필요':'gc'};
+const sample=[
+ ['동부권','가 지사','도로명 일치','1순위 재유치','작년 거래 이력 있음 / 올해 실적 없음 → 재접촉 대상','산들농원','○○시 햇살로 12','8,400'],
+ ['동부권','가 지사','도로명 일치','2순위 신규 우선','식품제조가공업 인허가, 직원 14명','바다찬 반찬공방','○○시 물결로 5','-'],
+ ['동부권','나 지사','도로 인접번호','2순위 신규 우선','국민연금 업종: 의류 도매','오늘의 옷장','○○시 단풍길 31','-'],
+ ['서부권','다 지사','도로명 일치','3순위 신규','비발송 근거 없음, 쇼핑몰 운영','소소한 문구','△△구 구름로 88','-'],
+ ['서부권','다 지사','시군구','확인 필요','일반음식점 인허가 → 밀키트 택배 여부 확인','엄마손 국밥','△△구 별빛로 3','-']];
+document.getElementById('sampletb').innerHTML=sample.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><span class="grade ${G[r[3]]}">${esc(r[3])}</span></td><td>${esc(r[4])}</td><td><b>${esc(r[5])}</b></td><td>${esc(r[6])}</td><td>${esc(r[7])}</td></tr>`).join('');
+const fix=[
+ ['원본 자료의 칸이 밀린 행','내용을 보고 제자리로 돌리는 보정 로직 추가'],
+ ['인허가 API 다운로드가 길고 중간에 끊김','받은 만큼 저장하고 다음날 이어받기, 30일간 재사용'],
+ ['사내 보안이 걸린 엑셀을 못 엶','PC에 설치된 엑셀 프로그램을 통해 읽도록 변경'],
+ ['그렇게 읽은 날짜에 시간대 정보가 붙어 저장 오류','일반 날짜로 변환'],
+ ['배송 권역표가 건물 주소 단위(파일당 수십만 행)','도로명+건물번호 매칭으로 재설계, 필요한 도로만 골라 읽어 속도 확보']];
+document.getElementById('fix').innerHTML=fix.map(r=>`<li><span>${esc(r[0])}</span><span>→</span><span>${esc(r[1])}</span></li>`).join('');
+}
+</script>
+</body>
+</html>
